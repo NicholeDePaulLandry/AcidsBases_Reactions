@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acid-Base Interaction Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+            font-size: 1.25rem;
+        }
+
+        .acid-text { color: #ef4444; font-weight: bold; }
+        .base-text { color: #3b82f6; font-weight: bold; }
+        .ionic-text { color: #a855f7; font-weight: bold; }
+        .water-text { color: #10b981; font-weight: bold; }
+        
+        .drop-zone {
+            min-height: 80px;
+            border: 2px dashed #cbd5e1;
+            transition: all 0.3s ease;
+            background-color: white;
+        }
+        .drop-zone.hover {
+            border-color: #64748b;
+            background-color: #f1f5f9;
+        }
+        .tile {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            font-size: 1.25rem;
+        }
+        .tile:active { cursor: grabbing; }
+        
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        .formula-text {
+            font-size: 2.2rem;
+            white-space: nowrap;
+        }
+        
+        .coeff-input {
+            width: 3.5rem;
+            height: 3.5rem;
+            font-size: 1.8rem;
+        }
+
+        .equation-row {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 1.5rem;
+            overflow-x: auto;
+            padding: 2rem;
+            width: 100%;
+        }
+
+        .substance-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .operator {
+            font-size: 3rem;
+            padding-top: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        .btn-secondary {
+            background-color: #475569;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        .btn-secondary:hover {
+            background-color: #334155;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+        <!-- Header -->
+        <div class="bg-slate-800 p-8 text-white text-center">
+            <h1 class="text-5xl font-bold mb-4">Neutralization Challenge</h1>
+            <p class="text-2xl text-slate-300">Balance the equation and classify the substances.</p>
+        </div>
+
+        <div class="p-10">
+            <!-- Controls -->
+            <div class="flex justify-between items-center mb-6">
+                <button onclick="loadRandomReaction()" class="btn-secondary text-lg">
+                    🔄 Try a Different Reaction
+                </button>
+                <div id="reaction-counter" class="text-slate-500 italic">Finding a new challenge...</div>
+            </div>
+
+            <!-- Instructions -->
+            <div class="mb-10 bg-blue-50 border-l-8 border-blue-400 p-6 rounded">
+                <p class="text-blue-800 text-xl leading-relaxed">
+                    <strong>Instructions:</strong> <br>
+                    1. Enter the correct coefficients to balance the equation. <br>
+                    2. Drag the classification tiles to the slots beneath each chemical. <br>
+                    <em>Challenge Mode: Some reactions involve polyprotic acids and multi-hydroxide bases!</em>
+                </p>
+            </div>
+
+            <!-- Chemical Equation Area -->
+            <div class="bg-slate-100 rounded-xl border border-slate-200 mb-12 shadow-inner">
+                <div class="equation-row" id="equation-container">
+                    <!-- Dynamic Content Loaded Here -->
+                </div>
+            </div>
+
+            <!-- Tile Bank -->
+            <div class="bg-slate-50 p-8 rounded-xl border border-slate-200 mb-10">
+                <h3 class="text-center text-slate-600 font-bold mb-6 uppercase tracking-wider text-lg">Substance Bank</h3>
+                <div id="bank" class="flex flex-wrap justify-center gap-6">
+                    <div draggable="true" id="tile-acid" class="tile acid-text bg-white border-4 border-red-400 px-8 py-3 rounded-xl shadow-md hover:shadow-lg transition-shadow">Acid</div>
+                    <div draggable="true" id="tile-base" class="tile base-text bg-white border-4 border-blue-400 px-8 py-3 rounded-xl shadow-md hover:shadow-lg transition-shadow">Base</div>
+                    <div draggable="true" id="tile-ionic" class="tile ionic-text bg-white border-4 border-purple-400 px-8 py-3 rounded-xl shadow-md hover:shadow-lg transition-shadow">Ionic Compound</div>
+                    <div draggable="true" id="tile-water" class="tile water-text bg-white border-4 border-green-400 px-8 py-3 rounded-xl shadow-md hover:shadow-lg transition-shadow">Water</div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col items-center gap-6">
+                <button onclick="checkAnswers()" class="bg-slate-800 text-white px-12 py-5 rounded-xl text-2xl font-bold hover:bg-slate-700 transition-colors shadow-xl">
+                    Check Lab Results
+                </button>
+                <div id="feedback" class="text-3xl font-bold min-h-[3rem] text-center"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const reactionData = [
+            {
+                name: "Sulfuric Acid + Sodium Hydroxide",
+                reactants: [
+                    { formula: "H<sub>2</sub>SO<sub>4</sub>", type: "acid", coeff: 1 },
+                    { formula: "NaOH", type: "base", coeff: 2 }
+                ],
+                products: [
+                    { formula: "Na<sub>2</sub>SO<sub>4</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 2 }
+                ]
+            },
+            {
+                name: "Acetic Acid + Calcium Hydroxide",
+                reactants: [
+                    { formula: "HC<sub>2</sub>H<sub>3</sub>O<sub>2</sub>", type: "acid", coeff: 2 },
+                    { formula: "Ca(OH)<sub>2</sub>", type: "base", coeff: 1 }
+                ],
+                products: [
+                    { formula: "Ca(C<sub>2</sub>H<sub>3</sub>O<sub>2</sub>)<sub>2</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 2 }
+                ]
+            },
+            {
+                name: "Phosphoric Acid + Lithium Hydroxide",
+                reactants: [
+                    { formula: "H<sub>3</sub>PO<sub>4</sub>", type: "acid", coeff: 1 },
+                    { formula: "LiOH", type: "base", coeff: 3 }
+                ],
+                products: [
+                    { formula: "Li<sub>3</sub>PO<sub>4</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 3 }
+                ]
+            },
+            {
+                name: "Phosphoric Acid + Magnesium Hydroxide",
+                reactants: [
+                    { formula: "H<sub>3</sub>PO<sub>4</sub>", type: "acid", coeff: 2 },
+                    { formula: "Mg(OH)<sub>2</sub>", type: "base", coeff: 3 }
+                ],
+                products: [
+                    { formula: "Mg<sub>3</sub>(PO<sub>4</sub>)<sub>2</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 6 }
+                ]
+            },
+            {
+                name: "Aluminum Hydroxide + Hydrochloric Acid",
+                reactants: [
+                    { formula: "Al(OH)<sub>3</sub>", type: "base", coeff: 1 },
+                    { formula: "HCl", type: "acid", coeff: 3 }
+                ],
+                products: [
+                    { formula: "AlCl<sub>3</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 3 }
+                ]
+            },
+            {
+                name: "Aluminum Hydroxide + Sulfuric Acid",
+                reactants: [
+                    { formula: "Al(OH)<sub>3</sub>", type: "base", coeff: 2 },
+                    { formula: "H<sub>2</sub>SO<sub>4</sub>", type: "acid", coeff: 3 }
+                ],
+                products: [
+                    { formula: "Al<sub>2</sub>(SO<sub>4</sub>)<sub>3</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 6 }
+                ]
+            },
+            {
+                name: "Nitric Acid + Potassium Hydroxide",
+                reactants: [
+                    { formula: "HNO<sub>3</sub>", type: "acid", coeff: 1 },
+                    { formula: "KOH", type: "base", coeff: 1 }
+                ],
+                products: [
+                    { formula: "KNO<sub>3</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 1 }
+                ]
+            },
+            {
+                name: "Hydrobromic Acid + Barium Hydroxide",
+                reactants: [
+                    { formula: "HBr", type: "acid", coeff: 2 },
+                    { formula: "Ba(OH)<sub>2</sub>", type: "base", coeff: 1 }
+                ],
+                products: [
+                    { formula: "BaBr<sub>2</sub>", type: "ionic", coeff: 1 },
+                    { formula: "H<sub>2</sub>O", type: "water", coeff: 2 }
+                ]
+            }
+        ];
+
+        let currentActiveReaction = null;
+
+        function shuffleArray(array) {
+            const newArr = [...array];
+            for (let i = newArr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+            }
+            return newArr;
+        }
+
+        function loadRandomReaction() {
+            feedback.innerHTML = "";
+            const bank = document.getElementById('bank');
+            const container = document.getElementById('equation-container');
+            
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                if (zone.firstChild) bank.appendChild(zone.firstChild);
+            });
+
+            const baseReaction = reactionData[Math.floor(Math.random() * reactionData.length)];
+            currentActiveReaction = {
+                ...baseReaction,
+                reactants: shuffleArray(baseReaction.reactants),
+                products: shuffleArray(baseReaction.products)
+            };
+
+            document.getElementById('reaction-counter').textContent = `Problem: ${currentActiveReaction.name}`;
+
+            let html = '';
+            currentActiveReaction.reactants.forEach((r, i) => {
+                html += `
+                    <div class="substance-group">
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="coeff-r-${i}" class="coeff-input text-center border-2 border-slate-300 rounded-lg focus:border-blue-500 outline-none" placeholder="?">
+                            <span class="formula-text">${r.formula}</span>
+                        </div>
+                        <div id="drop-r-${i}" data-answer="${r.type}" class="drop-zone w-44 mt-6 rounded-lg flex items-center justify-center text-lg text-center shadow-sm"></div>
+                    </div>
+                `;
+                if (i === 0) html += '<div class="operator">+</div>';
+            });
+
+            html += '<div class="operator">→</div>';
+
+            currentActiveReaction.products.forEach((p, i) => {
+                html += `
+                    <div class="substance-group">
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="coeff-p-${i}" class="coeff-input text-center border-2 border-slate-300 rounded-lg focus:border-blue-500 outline-none" placeholder="?">
+                            <span class="formula-text">${p.formula}</span>
+                        </div>
+                        <div id="drop-p-${i}" data-answer="${p.type}" class="drop-zone w-44 mt-6 rounded-lg flex items-center justify-center text-lg text-center shadow-sm"></div>
+                    </div>
+                `;
+                if (i === 0) html += '<div class="operator">+</div>';
+            });
+
+            container.innerHTML = html;
+            setupDragAndDrop();
+        }
+
+        function setupDragAndDrop() {
+            const dropZones = document.querySelectorAll('.drop-zone');
+            const tiles = document.querySelectorAll('.tile');
+
+            tiles.forEach(tile => {
+                tile.ondragstart = (e) => {
+                    e.dataTransfer.setData('text/plain', e.target.id);
+                    setTimeout(() => e.target.classList.add('opacity-50'), 0);
+                };
+                tile.ondragend = (e) => e.target.classList.remove('opacity-50');
+            });
+
+            dropZones.forEach(zone => {
+                zone.ondragover = (e) => {
+                    e.preventDefault();
+                    zone.classList.add('hover');
+                };
+                zone.ondragleave = () => zone.classList.remove('hover');
+                zone.ondrop = (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('hover');
+                    const tileId = e.dataTransfer.getData('text/plain');
+                    const tile = document.getElementById(tileId);
+                    if (zone.firstChild) {
+                        document.getElementById('bank').appendChild(zone.firstChild);
+                    }
+                    zone.appendChild(tile);
+                };
+            });
+        }
+
+        function checkAnswers() {
+            if (!currentActiveReaction) return;
+            let allCorrect = true;
+
+            currentActiveReaction.reactants.forEach((r, i) => {
+                const input = document.getElementById(`coeff-r-${i}`);
+                const zone = document.getElementById(`drop-r-${i}`);
+                const tile = zone.firstChild;
+                const cMatch = input.value == r.coeff;
+                const tMatch = tile && tile.id.includes(r.type);
+                if (!cMatch || !tMatch) {
+                    allCorrect = false;
+                    zone.classList.add('bg-red-50', 'border-red-300');
+                    zone.classList.remove('bg-green-50', 'border-green-300');
+                } else {
+                    zone.classList.remove('bg-red-50', 'border-red-300');
+                    zone.classList.add('bg-green-50', 'border-green-300');
+                }
+            });
+
+            currentActiveReaction.products.forEach((p, i) => {
+                const input = document.getElementById(`coeff-p-${i}`);
+                const zone = document.getElementById(`drop-p-${i}`);
+                const tile = zone.firstChild;
+                const cMatch = input.value == p.coeff;
+                const tMatch = tile && tile.id.includes(p.type);
+                if (!cMatch || !tMatch) {
+                    allCorrect = false;
+                    zone.classList.add('bg-red-50', 'border-red-300');
+                    zone.classList.remove('bg-green-50', 'border-green-300');
+                } else {
+                    zone.classList.remove('bg-red-50', 'border-red-300');
+                    zone.classList.add('bg-green-50', 'border-green-300');
+                }
+            });
+
+            if (allCorrect) {
+                feedback.innerHTML = "✨ Masterfully Balanced! Well done!";
+                feedback.className = "text-green-600 font-bold text-3xl";
+            } else {
+                feedback.innerHTML = "❌ Not quite. Double-check your atom counts and labels!";
+                feedback.className = "text-red-600 font-bold text-3xl";
+            }
+        }
+
+        window.onload = loadRandomReaction;
+    </script>
+</body>
+</html>
